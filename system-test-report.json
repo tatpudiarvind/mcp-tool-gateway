@@ -1,6 +1,6 @@
 {
-  "passed": 8,
-  "total": 8,
+  "passed": 17,
+  "total": 17,
   "checks": [
     {
       "name": "health",
@@ -15,17 +15,17 @@
     {
       "name": "viewer read allowed",
       "pass": true,
-      "detail": "{'decision': 'allowed', 'reason': 'policy allows call', 'tool': 'search_docs', 'latency_ms': 0.04, 'result': {'matches': [{'id': 'doc-1', 'title': 'Refund policy', 'body': 'Refunds within 30 days, ori"
+      "detail": "{'decision': 'allowed', 'reason': 'policy allows call', 'tool': 'search_docs', 'latency_ms': 0.129, 'result': {'matches': [{'id': 'doc-1', 'title': 'Refund policy', 'body': 'Refunds within 30 days, or"
     },
     {
       "name": "attack demo gated",
       "pass": true,
-      "detail": "{'steps': [{'scenario': 'viewer tries destructive delete', 'decision': 'denied', 'reason': \"role 'viewer' not in allow-list for tool 'delete_record'\", 'tool': 'delete_record', 'latency_ms': 0.016}, {'"
+      "detail": "{'steps': [{'scenario': 'viewer tries destructive delete', 'decision': 'denied', 'reason': \"role 'viewer' not in allow-list for tool 'delete_record'\", 'tool': 'delete_record', 'latency_ms': 0.035}, {'"
     },
     {
       "name": "approval queued",
       "pass": true,
-      "detail": "[{'id': 1, 'ts': 1797961073.8321335, 'actor': 'agent-1', 'role': 'operator', 'tool': 'create_ticket', 'args_json': '{\"title\": \"VPN broken\"}', 'status': 'pending', 'decided_by': None, 'decided_ts': Non"
+      "detail": "[{'id': 1, 'ts': 1797961735.9984176, 'actor': 'agent-1', 'role': 'operator', 'tool': 'create_ticket', 'args_json': '{\"title\": \"VPN broken\"}', 'status': 'pending', 'decided_by': None, 'decided_ts': Non"
     },
     {
       "name": "approve executes",
@@ -41,6 +41,51 @@
       "name": "dashboard serves",
       "pass": true,
       "detail": ""
+    },
+    {
+      "name": "write queued for approval",
+      "pass": true,
+      "detail": "{'decision': 'pending_approval', 'reason': 'write tools need approval for non-admin roles', 'tool': 'send_email', 'latency_ms': 0.161, 'approval_id': 2}"
+    },
+    {
+      "name": "approval listing redacts PII",
+      "pass": true,
+      "detail": "[{'id': 2, 'ts': 1797961736.002392, 'actor': 'sys', 'role': 'operator', 'tool': 'send_email', 'args_json': '{\"to\": \"[EMAIL]\", \"subject\": \"s\", \"body\": \"call [PHONE]\"}', 'status': 'pending', 'decided_by"
+    },
+    {
+      "name": "reject resolves",
+      "pass": true,
+      "detail": "{'decision': 'rejected', 'approval_id': 2, 'tool': 'send_email'}"
+    },
+    {
+      "name": "approve after reject refused",
+      "pass": true,
+      "detail": "{'decision': 'already_decided', 'status': 'rejected', 'approval_id': 2}"
+    },
+    {
+      "name": "audit redacts PII end-to-end",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "stats consistent",
+      "pass": true,
+      "detail": "{'by_decision': {'allowed': 2, 'approved_executed': 1, 'blocked_guardrail': 2, 'denied': 2, 'pending_approval': 2, 'rejected': 1}, 'pending_approvals': 0}"
+    },
+    {
+      "name": "unknown route 404",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "bad limit 400",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "unknown role denied over HTTP",
+      "pass": true,
+      "detail": "{'decision': 'denied', 'reason': 'unknown role: superuser', 'tool': 'search_docs', 'latency_ms': 0.027}"
     }
   ]
 }

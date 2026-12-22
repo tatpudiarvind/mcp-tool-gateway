@@ -5,6 +5,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from .gateway import Gateway
 from .policy import policy_matrix
 from .store import Store
+from .guardrails import redact_obj
+import json as _json
 
 DASHBOARD = """<!doctype html><html><head><meta charset=utf-8>
 <title>MCP Tool Gateway</title><style>
@@ -89,9 +91,10 @@ def make_handler(gw: Gateway):
             if not n:
                 return {}
             try:
-                return json.loads(self.rfile.read(n))
-            except json.JSONDecodeError:
-                return {}
+                parsed = json.loads(self.rfile.read(n))
+            except (json.JSONDecodeError, UnicodeDecodeError):
+                return {"_malformed": True}
+            return parsed if isinstance(parsed, dict) else {"_malformed": True}
 
         def do_GET(self):
             path, _, query = self.path.partition("?")
@@ -109,9 +112,19 @@ def make_handler(gw: Gateway):
                 self._json({"tools": [t.public() for t in tools],
                             "policy_matrix": policy_matrix(tools)})
             elif path == "/api/audit":
-                self._json({"audit": gw.store.list_audit(int(params.get("limit", 50)))})
+                try:
+                    limit = max(1, min(500, int(params.get("limit", 50))))
+                except ValueError:
+                    return self._json({"error": "limit must be an integer"}, 400)
+                self._json({"audit": gw.store.list_audit(limit)})
             elif path == "/api/approvals":
-                self._json({"approvals": gw.store.list_approvals(params.get("status"))})
+                rows = gw.store.list_approvals(params.get("status"))
+                for row in rows:  # stored args are originals; never expose PII via API
+                    try:
+                        row["args_json"] = _json.dumps(redact_obj(_json.loads(row["args_json"])))
+                    except (ValueError, TypeError):
+                        row["args_json"] = "{}"
+                self._json({"approvals": rows})
             elif path == "/api/stats":
                 self._json(gw.store.stats())
             else:
@@ -120,7 +133,9 @@ def make_handler(gw: Gateway):
         def do_POST(self):
             path = self.path.partition("?")[0]
             body = self._body()
-            if path == "/api/call":
+            if body.get("_malformed"):
+                self._json({"error": "request body must be a JSON object"}, 400)
+            elif path == "/api/call":
                 self._json(gw.call(body.get("actor", "anonymous"), body.get("role", "viewer"),
                                    body.get("tool", ""), body.get("args") or {}))
             elif path == "/api/demo/attack":
@@ -129,7 +144,11 @@ def make_handler(gw: Gateway):
                 parts = path.strip("/").split("/")
                 if len(parts) == 4 and parts[3] in ("approve", "reject"):
                     fn = gw.approve if parts[3] == "approve" else gw.reject
-                    self._json(fn(int(parts[2]), body.get("approver", "admin")))
+                    try:
+                        approval_id = int(parts[2])
+                    except ValueError:
+                        return self._json({"error": "approval id must be an integer"}, 400)
+                    self._json(fn(approval_id, body.get("approver", "admin")))
                 else:
                     self._json({"error": "not found"}, 404)
             else:

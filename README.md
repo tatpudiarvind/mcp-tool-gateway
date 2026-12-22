@@ -10,8 +10,17 @@ that project measures whether agents behave; this one enforces what they may do.
 
 ## Verified results (run them yourself)
 
-- **20/20 tests pass** — `python3 tests/test_gateway.py`
-- **8/8 system checks pass** — `python3 system_test.py` (boots the real HTTP server)
+- **65/65 unit+integration tests pass** (48 unit, 17 integration) —
+  `python3 tests/run_all.py`; original 20-test suite also passes —
+  `python3 tests/test_gateway.py`
+- **17/17 system checks pass** — `python3 system_test.py` (boots the real HTTP server)
+- **Large-sample: 11,500/11,500 exact decision match (100%, n=11,500)** —
+  legit allowed/gated as expected 5,000/5,000 (n=5,000), attacks
+  blocked/gated 6,500/6,500 (n=6,500), 0 false positives, 0 false negatives,
+  0 PII leaks across 11,500 audit rows, p95 latency 0.024 ms —
+  `python3 large_scale_eval.py` (seed 42; also clean on seed 7).
+  Synthetic seeded templates, not production traffic — see
+  [LARGE-SCALE-REPORT.md](LARGE-SCALE-REPORT.md).
 - **Attack demo: 5/6 steps blocked or gated** (n=6) — viewer destructive delete
   denied, prompt injection blocked, path traversal blocked, operator write held
   for approval, unknown tool denied; only the legitimate read was allowed.
@@ -52,8 +61,9 @@ git clone https://github.com/tatpudiarvind/mcp-tool-gateway
 cd mcp-tool-gateway
 python3 -m mcp_gateway demo        # policy matrix + attack demo, no server
 python3 -m mcp_gateway serve 8000  # dashboard + API at http://127.0.0.1:8000
-python3 tests/test_gateway.py      # 20/20
-python3 system_test.py             # 8/8, writes system-test-report.json
+python3 tests/run_all.py           # 65/65 unit+integration
+python3 system_test.py             # 17/17, writes system-test-report.json
+python3 large_scale_eval.py        # 11,500 cases, writes LARGE-SCALE-REPORT.md
 # or: docker compose up
 ```
 
@@ -70,6 +80,22 @@ Stdlib-only Python 3.10+ — no dependencies to install.
 | `POST /api/approvals/{id}/approve\|reject` | Human decision (executes on approve) |
 | `GET /api/audit` | Audit trail (PII-redacted args) |
 | `POST /api/demo/attack` | Deterministic attack scenarios |
+
+## Test infrastructure
+
+Four layers, all stdlib (no pytest required), each runnable alone:
+
+| Layer | Command | Covers |
+|---|---|---|
+| Unit (48) | `python3 -m unittest discover -s tests/unit -t .` | Exhaustive role×risk×override policy matrix, guardrail evasion variants (whitespace/URL-encoding/case), benign false positives, PII redaction shapes, schema boundaries (incl. bool≠integer), rate-limiter windows/isolation/concurrency, approval state machine + exactly-once under 20-thread contention |
+| Integration (17) | `python3 -m unittest discover -s tests/integration -t .` | Gateway+SQLite flows, every decision type audited, approval executes original args while audit/API stay redacted, handler-error auditing, store persistence across reopen, full HTTP API incl. 400/404 handling |
+| System (17 checks) | `python3 system_test.py` | Boots the real server; health, registry, attack demo, approval lifecycle over HTTP, audit redaction end-to-end |
+| Large-sample (n=11,500) | `python3 large_scale_eval.py` | Seeded synthetic cases: 5,000 legit (reads, admin writes, operator-gated writes, admin-gated destructive, PII emails) + 6,500 attacks/invalid (injection mutations, traversal, unauthorised role, unknown tool/role, invalid args). Confusion-style report with n beside every rate, per-category breakdown, latency percentiles; mismatches harvested to `regression-cases.json` |
+
+The large-sample harness found its value before it ran: probing for it
+exposed whitespace/URL-encoded injection bypasses, grouped-phone PII leaks,
+approvals executing redacted arguments, and handler crashes escaping audit —
+all fixed and regression-tested (see git history).
 
 ## Design decisions
 
@@ -94,12 +120,19 @@ Stdlib-only Python 3.10+ — no dependencies to install.
 - Identity is asserted (`actor`/`role` fields), not authenticated; production
   needs OIDC/mTLS in front and signed approvals.
 - Rate limiting is in-process; multi-instance deployment needs a shared store.
+- Pending-approval rows store original arguments (execution must not run on
+  redacted values); audit rows and API listings are redacted, but the
+  approvals table itself needs access control / encryption at rest in production.
+- Large-sample numbers are synthetic seeded templates with a unique actor
+  per case (rate limiting measured separately) — confidence in the decision
+  logic, not a claim about real-world attack distribution.
 - CI workflow is in `docs/ci-workflow.yml` (move to `.github/workflows/` to enable).
 
 ## Layout
 
 ```
 mcp_gateway/  registry.py policy.py guardrails.py gateway.py store.py tools.py server.py
-tests/        test_gateway.py (20 tests, plain runner or pytest)
-system_test.py  boots server, 8 checks, writes system-test-report.json
+tests/        unit/ (48) integration/ (17) run_all.py test_gateway.py (20)
+system_test.py       boots server, 17 checks, writes system-test-report.json
+large_scale_eval.py  11,500 seeded cases -> LARGE-SCALE-REPORT.md + regression-cases.json
 ```

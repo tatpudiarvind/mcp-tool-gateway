@@ -1,6 +1,7 @@
 """Gateway core: guardrails -> schema -> policy -> rate limit -> execute/approve.
 Every outcome is audit-logged with PII-redacted arguments."""
 from __future__ import annotations
+import threading
 import time
 from collections import defaultdict, deque
 from typing import Any
@@ -14,16 +15,18 @@ class RateLimiter:
     def __init__(self, clock=time.time):
         self._hits: dict[tuple[str, str], deque] = defaultdict(deque)
         self._clock = clock
+        self._lock = threading.Lock()
 
     def allow(self, actor: str, tool: str, limit_per_minute: int) -> bool:
-        now = self._clock()
-        q = self._hits[(actor, tool)]
-        while q and q[0] <= now - 60:
-            q.popleft()
-        if len(q) >= limit_per_minute:
-            return False
-        q.append(now)
-        return True
+        with self._lock:
+            now = self._clock()
+            q = self._hits[(actor, tool)]
+            while q and q[0] <= now - 60:
+                q.popleft()
+            if len(q) >= limit_per_minute:
+                return False
+            q.append(now)
+            return True
 
 class Gateway:
     def __init__(self, registry: Registry | None = None, store: Store | None = None):
@@ -34,8 +37,9 @@ class Gateway:
     def call(self, actor: str, role: str, tool_name: str,
              args: dict[str, Any] | None = None) -> dict[str, Any]:
         start = time.perf_counter()
-        args = args or {}
-        tool = self.registry.get(tool_name)
+        if args is None:
+            args = {}
+        tool = self.registry.get(tool_name) if isinstance(tool_name, str) else None
 
         def finish(decision, reason, result=None, approval_id=None):
             latency = (time.perf_counter() - start) * 1000
@@ -50,6 +54,8 @@ class Gateway:
                 out["approval_id"] = approval_id
             return out
 
+        if not isinstance(args, dict):
+            return finish("invalid_args", "args must be an object")
         violations = scan_args(args)
         if violations:
             return finish("blocked_guardrail", "; ".join(violations))
@@ -65,9 +71,13 @@ class Gateway:
             return finish("rate_limited",
                           f"limit {tool.rate_limit_per_minute}/min for {actor} on {tool_name}")
         if decision.action == "approval_required":
-            approval_id = self.store.create_approval(actor, role, tool_name, redact_obj(args))
+            approval_id = self.store.create_approval(actor, role, tool_name, args)
             return finish("pending_approval", decision.reason, approval_id=approval_id)
-        return finish("allowed", decision.reason, result=self._execute(tool, args))
+        try:
+            result = self._execute(tool, args)
+        except Exception as exc:  # handler failure is an outcome, audit it
+            return finish("error", f"tool handler failed: {type(exc).__name__}: {exc}")
+        return finish("allowed", decision.reason, result=result)
 
     def _execute(self, tool, args):
         return tool.handler(args)
@@ -92,13 +102,25 @@ class Gateway:
         args = json.loads(row["args_json"])
         if not approve:
             self.store.audit(row["actor"], row["role"], row["tool"], "rejected",
-                             f"rejected by {approver}", args, "", 0)
+                             f"rejected by {approver}", redact_obj(args), "", 0)
             return {"decision": "rejected", "approval_id": approval_id, "tool": row["tool"]}
         tool = self.registry.get(row["tool"])
         start = time.perf_counter()
-        result = self._execute(tool, args)
+        if tool is None:
+            self.store.audit(row["actor"], row["role"], row["tool"], "error",
+                             "tool no longer registered", redact_obj(args), "", 0)
+            return {"decision": "error", "approval_id": approval_id, "tool": row["tool"],
+                    "reason": "tool no longer registered"}
+        try:
+            result = self._execute(tool, args)
+        except Exception as exc:
+            self.store.audit(row["actor"], row["role"], row["tool"], "error",
+                             f"tool handler failed: {type(exc).__name__}: {exc}",
+                             redact_obj(args), "", 0)
+            return {"decision": "error", "approval_id": approval_id, "tool": row["tool"],
+                    "reason": f"tool handler failed: {type(exc).__name__}"}
         latency = round((time.perf_counter() - start) * 1000, 3)
         self.store.audit(row["actor"], row["role"], row["tool"], "approved_executed",
-                         f"approved by {approver}", args, redact_obj(result), latency)
+                         f"approved by {approver}", redact_obj(args), redact_obj(result), latency)
         return {"decision": "approved_executed", "approval_id": approval_id,
                 "tool": row["tool"], "result": result, "latency_ms": latency}

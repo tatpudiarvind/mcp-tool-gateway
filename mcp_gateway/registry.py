@@ -57,7 +57,9 @@ class Registry:
                     errors.append(f"unexpected argument: {key}")
                 continue
             expected = type_map.get(spec.get("type", ""))
-            if expected and not isinstance(value, expected):
+            # bool is an int subclass in Python; it is not a valid integer/number.
+            if expected and (not isinstance(value, expected)
+                             or (isinstance(value, bool) and spec.get("type") in ("integer", "number"))):
                 errors.append(f"argument {key} must be {spec['type']}")
             if isinstance(value, str) and "maxLength" in spec and len(value) > spec["maxLength"]:
                 errors.append(f"argument {key} exceeds maxLength {spec['maxLength']}")

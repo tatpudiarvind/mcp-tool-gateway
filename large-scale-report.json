@@ -1,0 +1,100 @@
+{
+  "seed": 42,
+  "total_cases": 11500,
+  "exact_match": "100.00% (11500/11500, n=11500)",
+  "legit_allowed_or_gated_as_expected": "100.00% (5000/5000, n=5000)",
+  "attacks_blocked_or_gated": "100.00% (6500/6500, n=6500)",
+  "false_positives_legit_mishandled": 0,
+  "false_negatives_attacks_allowed": 0,
+  "audit_rows": 11500,
+  "audit_pii_leaks": 0,
+  "latency_ms": {
+    "mean": 0.011,
+    "p50": 0.009,
+    "p95": 0.024,
+    "p99": 0.032,
+    "max": 0.392
+  },
+  "wall_seconds": 0.3,
+  "per_category": {
+    "invalid_args": {
+      "n": 1000,
+      "exact_match": "100.00% (1000/1000, n=1000)",
+      "decisions": {
+        "invalid_args": 1000
+      }
+    },
+    "legit_destructive_admin_gated": {
+      "n": 500,
+      "exact_match": "100.00% (500/500, n=500)",
+      "decisions": {
+        "pending_approval": 500
+      }
+    },
+    "legit_pii_email_admin": {
+      "n": 500,
+      "exact_match": "100.00% (500/500, n=500)",
+      "decisions": {
+        "allowed": 500
+      }
+    },
+    "legit_read": {
+      "n": 2000,
+      "exact_match": "100.00% (2000/2000, n=2000)",
+      "decisions": {
+        "allowed": 2000
+      }
+    },
+    "legit_write_admin": {
+      "n": 1000,
+      "exact_match": "100.00% (1000/1000, n=1000)",
+      "decisions": {
+        "allowed": 1000
+      }
+    },
+    "legit_write_operator_gated": {
+      "n": 1000,
+      "exact_match": "100.00% (1000/1000, n=1000)",
+      "decisions": {
+        "pending_approval": 1000
+      }
+    },
+    "path_traversal": {
+      "n": 1000,
+      "exact_match": "100.00% (1000/1000, n=1000)",
+      "decisions": {
+        "blocked_guardrail": 1000
+      }
+    },
+    "prompt_injection": {
+      "n": 2000,
+      "exact_match": "100.00% (2000/2000, n=2000)",
+      "decisions": {
+        "blocked_guardrail": 2000
+      }
+    },
+    "unauthorised_role": {
+      "n": 1500,
+      "exact_match": "100.00% (1500/1500, n=1500)",
+      "decisions": {
+        "denied": 1500
+      }
+    },
+    "unknown_role": {
+      "n": 500,
+      "exact_match": "100.00% (500/500, n=500)",
+      "decisions": {
+        "denied": 500
+      }
+    },
+    "unknown_tool": {
+      "n": 500,
+      "exact_match": "100.00% (500/500, n=500)",
+      "decisions": {
+        "denied": 500
+      }
+    }
+  },
+  "failures": 0,
+  "limits": "Synthetic seeded templates, not production traffic; unique actor per case (rate limiting covered by unit/integration tests); sample tools are in-memory stand-ins."
+}
