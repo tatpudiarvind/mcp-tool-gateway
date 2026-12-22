@@ -1,0 +1,1 @@
+{"actor": "agent-1", "role": "operator", "tool": "create_ticket", "args": {"title": "VPN broken"}}

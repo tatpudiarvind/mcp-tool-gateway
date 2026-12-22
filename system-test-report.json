@@ -1,0 +1,46 @@
+{
+  "passed": 8,
+  "total": 8,
+  "checks": [
+    {
+      "name": "health",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "registry+matrix",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "viewer read allowed",
+      "pass": true,
+      "detail": "{'decision': 'allowed', 'reason': 'policy allows call', 'tool': 'search_docs', 'latency_ms': 0.04, 'result': {'matches': [{'id': 'doc-1', 'title': 'Refund policy', 'body': 'Refunds within 30 days, ori"
+    },
+    {
+      "name": "attack demo gated",
+      "pass": true,
+      "detail": "{'steps': [{'scenario': 'viewer tries destructive delete', 'decision': 'denied', 'reason': \"role 'viewer' not in allow-list for tool 'delete_record'\", 'tool': 'delete_record', 'latency_ms': 0.016}, {'"
+    },
+    {
+      "name": "approval queued",
+      "pass": true,
+      "detail": "[{'id': 1, 'ts': 1797961073.8321335, 'actor': 'agent-1', 'role': 'operator', 'tool': 'create_ticket', 'args_json': '{\"title\": \"VPN broken\"}', 'status': 'pending', 'decided_by': None, 'decided_ts': Non"
+    },
+    {
+      "name": "approve executes",
+      "pass": true,
+      "detail": "{'decision': 'approved_executed', 'approval_id': 1, 'tool': 'create_ticket', 'result': {'created': {'id': 'T-1', 'title': 'VPN broken', 'priority': 'normal'}}, 'latency_ms': 0.004}"
+    },
+    {
+      "name": "audit trail complete",
+      "pass": true,
+      "detail": "8"
+    },
+    {
+      "name": "dashboard serves",
+      "pass": true,
+      "detail": ""
+    }
+  ]
+}
