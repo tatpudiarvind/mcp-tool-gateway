@@ -16,6 +16,12 @@ CREATE TABLE IF NOT EXISTS approvals (
   args_json TEXT, status TEXT DEFAULT 'pending',
   decided_by TEXT, decided_ts REAL
 );
+CREATE TABLE IF NOT EXISTS idempotency_keys (
+  actor TEXT NOT NULL, tool TEXT NOT NULL, key TEXT NOT NULL,
+  fingerprint TEXT NOT NULL, decision TEXT NOT NULL, reason TEXT,
+  result_json TEXT, approval_id INTEGER, ts REAL NOT NULL,
+  PRIMARY KEY (actor, tool, key)
+);
 """
 
 class Store:
@@ -57,6 +63,35 @@ class Store:
                 (status, decided_by, time.time(), approval_id))
             self._db.commit()
             return cur.rowcount == 1
+
+    def get_idempotency(self, actor, tool, key):
+        with self._lock:
+            row = self._db.execute(
+                "SELECT * FROM idempotency_keys WHERE actor=? AND tool=? AND key=?",
+                (actor, tool, key)).fetchone()
+        return dict(row) if row else None
+
+    def put_idempotency(self, actor, tool, key, fingerprint, decision, reason,
+                        result=None, approval_id=None):
+        with self._lock:
+            self._db.execute(
+                "INSERT OR REPLACE INTO idempotency_keys"
+                "(actor,tool,key,fingerprint,decision,reason,result_json,approval_id,ts)"
+                " VALUES(?,?,?,?,?,?,?,?,?)",
+                (actor, tool, key, fingerprint, decision, reason,
+                 json.dumps(result, default=str) if result is not None else None,
+                 approval_id, time.time()))
+            self._db.commit()
+
+    def update_idempotency_by_approval(self, approval_id, decision, reason, result=None):
+        with self._lock:
+            self._db.execute(
+                "UPDATE idempotency_keys SET decision=?, reason=?, result_json=? "
+                "WHERE approval_id=?",
+                (decision, reason,
+                 json.dumps(result, default=str) if result is not None else None,
+                 approval_id))
+            self._db.commit()
 
     def list_approvals(self, status: str | None = None, limit: int = 50):
         q = "SELECT * FROM approvals"

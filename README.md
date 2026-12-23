@@ -10,7 +10,7 @@ that project measures whether agents behave; this one enforces what they may do.
 
 ## Verified results (run them yourself)
 
-- **65/65 unit+integration tests pass** (48 unit, 17 integration) —
+- **76/76 unit+integration tests pass** (59 unit, 17 integration) —
   `python3 tests/run_all.py`; original 20-test suite also passes —
   `python3 tests/test_gateway.py`
 - **17/17 system checks pass** — `python3 system_test.py` (boots the real HTTP server)
@@ -61,7 +61,7 @@ git clone https://github.com/tatpudiarvind/mcp-tool-gateway
 cd mcp-tool-gateway
 python3 -m mcp_gateway demo        # policy matrix + attack demo, no server
 python3 -m mcp_gateway serve 8000  # dashboard + API at http://127.0.0.1:8000
-python3 tests/run_all.py           # 65/65 unit+integration
+python3 tests/run_all.py           # 76/76 unit+integration
 python3 system_test.py             # 17/17, writes system-test-report.json
 python3 large_scale_eval.py        # 11,500 cases, writes LARGE-SCALE-REPORT.md
 # or: docker compose up
@@ -75,7 +75,7 @@ Stdlib-only Python 3.10+ — no dependencies to install.
 |---|---|
 | `GET /` | Dashboard: registry, policy matrix, approvals, audit |
 | `GET /api/tools` | Tool registry + policy matrix |
-| `POST /api/call` | `{actor, role, tool, args}` → decision |
+| `POST /api/call` | `{actor, role, tool, args, idempotency_key?}` → decision (key also via `Idempotency-Key` header) |
 | `GET /api/approvals?status=pending` | Approval queue |
 | `POST /api/approvals/{id}/approve\|reject` | Human decision (executes on approve) |
 | `GET /api/audit` | Audit trail (PII-redacted args) |
@@ -87,7 +87,7 @@ Four layers, all stdlib (no pytest required), each runnable alone:
 
 | Layer | Command | Covers |
 |---|---|---|
-| Unit (48) | `python3 -m unittest discover -s tests/unit -t .` | Exhaustive role×risk×override policy matrix, guardrail evasion variants (whitespace/URL-encoding/case), benign false positives, PII redaction shapes, schema boundaries (incl. bool≠integer), rate-limiter windows/isolation/concurrency, approval state machine + exactly-once under 20-thread contention |
+| Unit (59) | `python3 -m unittest discover -s tests/unit -t .` | Exhaustive role×risk×override policy matrix, guardrail evasion variants (whitespace/URL-encoding/case), benign false positives, PII redaction shapes, schema boundaries (incl. bool≠integer), rate-limiter windows/isolation/concurrency, approval state machine + exactly-once under 20-thread contention, idempotency-key replay/conflict/scope/concurrency/persistence |
 | Integration (17) | `python3 -m unittest discover -s tests/integration -t .` | Gateway+SQLite flows, every decision type audited, approval executes original args while audit/API stay redacted, handler-error auditing, store persistence across reopen, full HTTP API incl. 400/404 handling |
 | System (17 checks) | `python3 system_test.py` | Boots the real server; health, registry, attack demo, approval lifecycle over HTTP, audit redaction end-to-end |
 | Large-sample (n=11,500) | `python3 large_scale_eval.py` | Seeded synthetic cases: 5,000 legit (reads, admin writes, operator-gated writes, admin-gated destructive, PII emails) + 6,500 attacks/invalid (injection mutations, traversal, unauthorised role, unknown tool/role, invalid args). Confusion-style report with n beside every rate, per-category breakdown, latency percentiles; mismatches harvested to `regression-cases.json` |
@@ -108,6 +108,15 @@ all fixed and regression-tested (see git history).
   such even from an admin; the audit trail shows attacks, not just outcomes.
 - **Approval is a state machine** — pending → approved/rejected exactly once;
   double-approve returns `already_decided`, never re-executes.
+- **Idempotency keys for retries** — approval exactly-once stops the same
+  approval being decided twice; an optional `idempotency_key` (scoped to
+  actor+tool, fingerprinted on role+args, persisted in SQLite) stops the
+  same logical call — client retry, timeout, agent re-plan — becoming a
+  second execution or a second approval. A retry replays the original
+  outcome (including the final approved/rejected result) with
+  `idempotent_replay: true` and is audited as a replay, not an execution;
+  the same key with different args is `idempotency_conflict`.
+  Pre-execution rejections don't consume the key.
 - **Audit everything, redact PII** — emails/phones/cards are masked before
   storage, so the log is safe to share in an incident review.
 
@@ -119,7 +128,11 @@ all fixed and regression-tested (see git history).
   a first layer, not a proof against novel attacks.
 - Identity is asserted (`actor`/`role` fields), not authenticated; production
   needs OIDC/mTLS in front and signed approvals.
-- Rate limiting is in-process; multi-instance deployment needs a shared store.
+- Rate limiting is in-process, and keyed calls serialise on an in-process
+  lock; multi-instance deployment needs a shared store / distributed lock
+  (the idempotency records themselves are already in SQLite).
+- Idempotency keys never expire in this demo; production needs a TTL, and
+  stored replay results need the same at-rest protection as approval args.
 - Pending-approval rows store original arguments (execution must not run on
   redacted values); audit rows and API listings are redacted, but the
   approvals table itself needs access control / encryption at rest in production.
@@ -132,7 +145,7 @@ all fixed and regression-tested (see git history).
 
 ```
 mcp_gateway/  registry.py policy.py guardrails.py gateway.py store.py tools.py server.py
-tests/        unit/ (48) integration/ (17) run_all.py test_gateway.py (20)
+tests/        unit/ (59) integration/ (17) run_all.py test_gateway.py (20)
 system_test.py       boots server, 17 checks, writes system-test-report.json
 large_scale_eval.py  11,500 seeded cases -> LARGE-SCALE-REPORT.md + regression-cases.json
 ```

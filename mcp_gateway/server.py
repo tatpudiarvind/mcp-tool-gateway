@@ -137,7 +137,9 @@ def make_handler(gw: Gateway):
                 self._json({"error": "request body must be a JSON object"}, 400)
             elif path == "/api/call":
                 self._json(gw.call(body.get("actor", "anonymous"), body.get("role", "viewer"),
-                                   body.get("tool", ""), body.get("args") or {}))
+                                   body.get("tool", ""), body.get("args") or {},
+                                   idempotency_key=body.get("idempotency_key")
+                                   or self.headers.get("Idempotency-Key")))
             elif path == "/api/demo/attack":
                 self._json(attack_demo(gw))
             elif path.startswith("/api/approvals/"):
